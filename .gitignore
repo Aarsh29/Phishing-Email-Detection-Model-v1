@@ -1,0 +1,19 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+ENV/
+env/
+active_env/
+
+# Project-specific caches and datasets
+model/dataset_cache.csv
+model/phishing_model.pkl
+model/metrics.json
+
+# Local output directories and plots
+output/

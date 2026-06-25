@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishGuard — Real-Time Email Threat Monitor</title>
+  <meta name="description" content="Real-time phishing email detection using ML. Monitor IMAP inbox or local email folders for threats.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ═══ HEADER ═══════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-name">PhishGuard</h1>
+        <span class="brand-sub">Real-Time Email Threat Intelligence</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="model-badge" id="modelBadge">
+        <span class="badge-dot" id="modelDot"></span>
+        <span id="modelLabel">Loading model…</span>
+      </div>
+      <div class="live-indicator" id="liveIndicator">
+        <span class="pulse-dot"></span>
+        <span>LIVE</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ STATS BAR ════════════════════════════════════════════ -->
+<div class="stats-bar">
+  <div class="stat-card" id="stat-total">
+    <div class="stat-icon total-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+    </div>
+    <div>
+      <div class="stat-value" id="statTotal">0</div>
+      <div class="stat-label">Emails Scanned</div>
+    </div>
+  </div>
+  <div class="stat-card danger-card" id="stat-phishing">
+    <div class="stat-icon danger-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </div>
+    <div>
+      <div class="stat-value danger-text" id="statPhishing">0</div>
+      <div class="stat-label">Phishing Detected</div>
+    </div>
+  </div>
+  <div class="stat-card warn-card" id="stat-suspicious">
+    <div class="stat-icon warn-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </div>
+    <div>
+      <div class="stat-value warn-text" id="statSuspicious">0</div>
+      <div class="stat-label">Suspicious</div>
+    </div>
+  </div>
+  <div class="stat-card safe-card" id="stat-safe">
+    <div class="stat-icon safe-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    </div>
+    <div>
+      <div class="stat-value safe-text" id="statSafe">0</div>
+      <div class="stat-label">Safe</div>
+    </div>
+  </div>
+  <div class="stat-card" id="stat-model">
+    <div class="stat-icon accent-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    </div>
+    <div>
+      <div class="stat-value" id="statAccuracy">—</div>
+      <div class="stat-label">Model Accuracy</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MAIN LAYOUT ═══════════════════════════════════════════ -->
+<div class="main-layout">
+
+  <!-- LEFT: Controls -->
+  <aside class="sidebar">
+
+    <!-- Scan Email Panel -->
+    <div class="panel" id="scanPanel">
+      <div class="panel-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <h2>Scan Email</h2>
+      </div>
+      <div class="panel-body">
+        <p class="hint-text">Paste raw email content (with or without headers).</p>
+        <textarea id="emailInput" class="email-textarea" placeholder="Paste full email here…&#10;&#10;From: sender@example.com&#10;Subject: ...&#10;&#10;Email body goes here."></textarea>
+        <button class="btn btn-primary btn-full" id="scanBtn" onclick="scanEmail()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Analyze Email
+        </button>
+      </div>
+    </div>
+
+    <!-- IMAP Monitor Panel -->
+    <div class="panel" id="imapPanel">
+      <div class="panel-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        <h2>IMAP Monitor</h2>
+        <div class="monitor-status" id="imapStatus"></div>
+      </div>
+      <div class="panel-body">
+        <p class="hint-text">Connect to your inbox for live monitoring.</p>
+        <select class="form-input" id="imapProvider" onchange="onProviderChange()">
+          <option value="gmail">Gmail</option>
+          <option value="outlook">Outlook / Hotmail</option>
+          <option value="yahoo">Yahoo Mail</option>
+          <option value="icloud">iCloud</option>
+          <option value="custom">Custom IMAP Server</option>
+        </select>
+        <div id="customHostRow" style="display:none">
+          <input class="form-input" id="imapHost" placeholder="IMAP host (e.g. mail.server.com)">
+        </div>
+        <input class="form-input" id="imapUser" type="email" placeholder="Email address">
+        <input class="form-input" id="imapPass" type="password" placeholder="Password / App password">
+        <input class="form-input" id="imapFolder" value="INBOX" placeholder="Folder (default: INBOX)">
+        <div class="btn-row">
+          <button class="btn btn-accent" id="imapStartBtn" onclick="startImap()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Connect
+          </button>
+          <button class="btn btn-ghost" id="imapStopBtn" onclick="stopImap()" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>
+            Stop
+          </button>
+        </div>
+        <p class="hint-text danger-hint" style="margin-top:8px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;display:inline;vertical-align:middle"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          For Gmail: use an App Password, not your main password.
+        </p>
+      </div>
+    </div>
+
+    <!-- Folder Monitor Panel -->
+    <div class="panel" id="folderPanel">
+      <div class="panel-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+        <h2>Folder Watch</h2>
+        <div class="monitor-status" id="folderStatus"></div>
+      </div>
+      <div class="panel-body">
+        <p class="hint-text">Drop .eml files into a folder — detected automatically.</p>
+        <input class="form-input" id="folderPath" placeholder="C:\Users\you\emails\inbox">
+        <div class="btn-row">
+          <button class="btn btn-accent" id="folderStartBtn" onclick="startFolder()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Watch
+          </button>
+          <button class="btn btn-ghost" id="folderStopBtn" onclick="stopFolder()" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>
+            Stop
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- CENTER: Live Feed -->
+  <main class="feed-area">
+    <div class="feed-header">
+      <h2 class="feed-title">
+        <span class="pulse-dot pulse-dot--inline"></span>
+        Live Threat Feed
+      </h2>
+      <div class="feed-controls">
+        <select class="filter-select" id="filterVerdict" onchange="filterFeed()">
+          <option value="all">All verdicts</option>
+          <option value="PHISHING">Phishing only</option>
+          <option value="SUSPICIOUS">Suspicious only</option>
+          <option value="SAFE">Safe only</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" onclick="clearFeed()">Clear</button>
+      </div>
+    </div>
+    <div class="feed-list" id="feedList">
+      <div class="feed-empty" id="feedEmpty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+          <polyline points="22,6 12,13 2,6"/>
+        </svg>
+        <p>Waiting for emails…</p>
+        <span>Paste an email, connect IMAP, or watch a folder to get started.</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT: Detail + Charts -->
+  <aside class="detail-panel" id="detailPanel">
+    <div class="detail-placeholder" id="detailPlaceholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/>
+      </svg>
+      <p>Select an email from the feed to see detailed analysis.</p>
+    </div>
+    <div id="detailContent" style="display:none"></div>
+  </aside>
+
+</div>
+
+<!-- ═══ ALERT TOAST ═══════════════════════════════════════════ -->
+<div id="alertContainer"></div>
+
+<!-- ═══ RESULT MODAL ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal()">
+  <div class="modal" id="resultModal" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
